@@ -1188,7 +1188,7 @@ function tHome(){return (gd().folder&&!(GD_TOK&&Date.now()<GD_EXP)?cardDrive():"
 function pkData(){ if(!DELEG) return P; const base=new Set(((PRELOAD.prj.p2||{}).data||{}).allegati?.map(x=>x.name+"|"+x.size)||[]); return Object.assign({},P,{allegati:P.allegati.filter(x=>!base.has(x.name+"|"+x.size))});}
 /* ===== Sincronizzazione automatica con Google Drive (iPad, PC, smartphone) ===== */
 // Credenziali del FORNITORE del software (progetto Google Cloud del Prof. D'Amico), valide per tutte le scuole
-const GD_CLIENT_ID_DEFAULT="", GD_API_KEY_DEFAULT="", GD_APP_ID_DEFAULT="";
+const GD_CLIENT_ID_DEFAULT="330086417290-4k1r056rlpdsp2g7c3hek185bs79q9og.apps.googleusercontent.com", GD_API_KEY_DEFAULT="AIzaSyC2otNhzVR556p0XNrhAW91xGaaOY9I_NI", GD_APP_ID_DEFAULT="330086417290";
 const GD_SCOPE="https://www.googleapis.com/auth/drive.file"; // permesso limitato: solo file creati dall'app o scelti dall'utente
 const GD_API="https://www.googleapis.com/drive/v3", GD_UP="https://www.googleapis.com/upload/drive/v3";
 let GD_TOK=null, GD_EXP=0, GD_TC=null, GD_BUSY=false, GD_TIMER=null, GD_PUSH=null, GD_MSG="";
