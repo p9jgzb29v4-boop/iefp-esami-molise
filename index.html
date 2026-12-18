@@ -1187,13 +1187,14 @@ function tIo(){return cardDrive()+cardDeleg()+tIo0();}
 function tHome(){return (gd().folder&&!(GD_TOK&&Date.now()<GD_EXP)?cardDrive():"")+(DELEG||Object.values(DB.prj).some(p=>p.ultimoAgg)?cardDeleg():"")+tHome0();}
 function pkData(){ if(!DELEG) return P; const base=new Set(((PRELOAD.prj.p2||{}).data||{}).allegati?.map(x=>x.name+"|"+x.size)||[]); return Object.assign({},P,{allegati:P.allegati.filter(x=>!base.has(x.name+"|"+x.size))});}
 /* ===== Sincronizzazione automatica con Google Drive (iPad, PC, smartphone) ===== */
-const GD_CLIENT_ID_DEFAULT=""; // inserito dal titolare: Client ID OAuth (Google Workspace, tipo "Interno")
-const GD_SCOPE="https://www.googleapis.com/auth/drive";
+// Credenziali del FORNITORE del software (progetto Google Cloud del Prof. D'Amico), valide per tutte le scuole
+const GD_CLIENT_ID_DEFAULT="", GD_API_KEY_DEFAULT="", GD_APP_ID_DEFAULT="";
+const GD_SCOPE="https://www.googleapis.com/auth/drive.file"; // permesso limitato: solo file creati dall'app o scelti dall'utente
 const GD_API="https://www.googleapis.com/drive/v3", GD_UP="https://www.googleapis.com/upload/drive/v3";
 let GD_TOK=null, GD_EXP=0, GD_TC=null, GD_BUSY=false, GD_TIMER=null, GD_PUSH=null, GD_MSG="";
 const GD_DIRTY={}; // per sessione: Set di chiavi modificate localmente dall'ultimo invio, "*" = modifica strutturale
 function gd(){ if(!DB.gd) DB.gd={cid:"",folder:null,map:{}}; if(!DB.gd.map) DB.gd.map={}; return DB.gd; }
-function gdCid(){return gd().cid||GD_CLIENT_ID_DEFAULT;}
+function gdCid(){return GD_CLIENT_ID_DEFAULT||gd().cid;} function gdKeyApi(){return GD_API_KEY_DEFAULT||gd().key||"";} function gdAppId(){return GD_APP_ID_DEFAULT||gd().appid||"";}
 function gdKey(d){return (d.per.as||"")+"|"+(d.per.classe||"");}
 function gdSt(t){GD_MSG=t; const e=document.getElementById("sync"); if(e) e.textContent=t; const f=document.getElementById("gdSt"); if(f) f.textContent=t;}
 function gdLoadLib(){return new Promise((res,rej)=>{ if(window.google&&google.accounts&&google.accounts.oauth2) return res(); const s=document.createElement("script"); s.src="https://accounts.google.com/gsi/client"; s.onload=()=>res(); s.onerror=()=>rej(new Error("Libreria Google non raggiungibile (sei offline?)")); document.head.appendChild(s);});}
@@ -1216,8 +1217,7 @@ function gdOnSave(){ if(!gd().folder) return; if(DB.cur&&!(GD_DIRTY[DB.cur]&&GD_
 function sessioniSync(){ return Object.keys(DB.prj).filter(id=>!DELEG||id===DB.cur); }
 async function gdSync(){ if(GD_BUSY||!gd().folder) return; if(!GD_TOK||Date.now()>GD_EXP){ gdSt("Drive: tocca «Accedi con Google» per sincronizzare"); return; } GD_BUSY=true;
  try{ const G=gd(), root=G.folder.id;
-  const subs=await gdList("'"+root+"' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false","id,name");
-  const par=[root].concat(subs.map(s=>s.id)); let files=[]; for(let i=0;i<par.length;i+=20){ files=files.concat(await gdList("("+par.slice(i,i+20).map(p=>"'"+p+"' in parents").join(" or ")+") and name contains '.iefp' and trashed=false")); }
+  const files=(await gdList("appProperties has { key='iefpTipo' and value='dati' } and trashed=false")).concat(await gdList("appProperties has { key='iefpTipo' and value='allegati' } and trashed=false"));
   const byKey={}; files.forEach(f=>{const a=f.appProperties||{}; if(!a.iefpKey) return; (byKey[a.iefpKey]=byKey[a.iefpKey]||{})[a.iefpTipo||"dati"]=f;});
   let cambi=0;
   // 1) RICEVI: sessioni nuove o modificate da altri dispositivi / colleghi
@@ -1247,15 +1247,24 @@ async function gdSync(){ if(GD_BUSY||!gd().folder) return; if(!GD_TOK||Date.now(
  finally{ GD_BUSY=false; } }
 function gdStart(){ clearInterval(GD_TIMER); GD_TIMER=setInterval(()=>{ if(document.visibilityState!=="hidden") gdSync(); },20000); document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==="visible") gdSync(); }); gdSync(); }
 function cardDrive(){ const G=gd(); const on=GD_TOK&&Date.now()<GD_EXP;
- return `<section class="card hero"><h2>Sincronizzazione con Google Drive</h2><p class="note">Le sessioni si salvano da sole in una cartella di Drive e si aggiornano su ogni dispositivo collegato con lo stesso account (iPad, PC, smartphone) ogni 20 secondi. Ogni classe ha la sua sottocartella: per far lavorare un collega su una sola classe, condividi con lui solo quella sottocartella e fagli indicare il suo nome qui sotto.</p>
- <div class="g2"><label class="row"><span>Client ID Google</span><input id="gdCid" value="${esc(gdCid())}" placeholder="…apps.googleusercontent.com" maxlength="200"></label><label class="row"><span>Cartella su Drive</span><input id="gdFol" value="${esc(G.folder?G.folder.name:"IeFP Esami Molise – Sincronizzazione")}" maxlength="120"></label></div>
- <div class="tbar"><button id="gdIn">${on?"Collegato – sincronizza ora":"Accedi con Google"}</button>${G.folder?`<button class="sec" id="gdOff">Scollega questo dispositivo</button>`:""}</div><p class="note" id="gdSt">${esc(GD_MSG||(G.folder?"Cartella: "+G.folder.name:"Non collegato"))}</p></section>`;}
+ return `<section class="card hero"><h2>Sincronizzazione con Google Drive</h2><p class="note">Le sessioni si salvano da sole in una cartella di Drive e si aggiornano su ogni dispositivo collegato con lo stesso account (iPad, PC, smartphone) ogni 20 secondi. Ogni classe ha la sua sottocartella. Per far lavorare un collega su una sola classe: condividi con lui quella sottocartella (come editor); lui preme «Aggiungi una classe condivisa da un collega» e sceglie i due file della classe. L\'app vede solo i propri file: nient\'altro del Drive.</p>
+ <div class="g2">${GD_CLIENT_ID_DEFAULT?"":`<label class="row"><span>Client ID Google</span><input id="gdCid" value="${esc(gd().cid||"")}" placeholder="…apps.googleusercontent.com" maxlength="200"></label><label class="row"><span>Chiave API (Picker)</span><input id="gdKeyI" value="${esc(gd().key||"")}" maxlength="100"></label><label class="row"><span>Numero di progetto</span><input id="gdAppI" value="${esc(gd().appid||"")}" maxlength="30"></label>`}<label class="row"><span>Cartella su Drive</span><input id="gdFol" value="${esc(G.folder?G.folder.name:"IeFP Esami Molise – Sincronizzazione")}" maxlength="120"></label></div>
+ <div class="tbar"><button id="gdIn">${on?"Collegato – sincronizza ora":"Accedi con Google"}</button>${G.folder?`<button class="sec" id="gdPick">Aggiungi una classe condivisa da un collega</button>`:""}${G.folder?`<button class="sec" id="gdOff">Scollega questo dispositivo</button>`:""}</div><p class="note" id="gdSt">${esc(GD_MSG||(G.folder?"Cartella: "+G.folder.name:"Non collegato"))}</p></section>`;}
 async function gdClick(b){
- if(b.id==="gdIn"){ const cid=($("#gdCid")||{}).value, fol=(($("#gdFol")||{}).value||"").trim(); if(cid) gd().cid=cid.trim(); if(!gdCid()) return alert("Inserisci il Client ID Google."), true;
+ if(b.id==="gdIn"){ const cid=($("#gdCid")||{}).value, ky=($("#gdKeyI")||{}).value, ap=($("#gdAppI")||{}).value; if(ky) gd().key=ky.trim(); if(ap) gd().appid=ap.trim(); const _=0, fol=(($("#gdFol")||{}).value||"").trim(); if(cid) gd().cid=cid.trim(); if(!gdCid()) return alert("Inserisci il Client ID Google."), true;
   try{ gdSt("Accesso a Google…"); await gdLogin(true); const me=await (await gf(GD_API+"/about?fields=user(emailAddress,displayName)")).json(); gd().email=me.user.emailAddress;
    if(!gd().folder||gd().folder.name!==fol){ const f=await gdFolder(fol||"IeFP Esami Molise – Sincronizzazione"); gd().folder={id:f.id,name:f.name}; gd().map={}; }
    await IDB.set("db",DB); gdSt("Collegato come "+me.user.emailAddress+" – sincronizzazione…"); gdStart(); }catch(e){ gdSt("Accesso non riuscito: "+e.message); }
   return true; }
+ if(b.id==="gdPick"){ try{ if(!gd().folder) return alert("Prima premi «Accedi con Google»."), true; await gdPick(); }catch(e){ gdSt("Errore: "+e.message); } return true; }
  if(b.id==="gdOff"){ if(confirm("Scollegare questo dispositivo da Drive? I dati restano sia qui sia su Drive.")){ DB.gd={cid:gd().cid,folder:null,map:{}}; GD_TOK=null; clearInterval(GD_TIMER); await IDB.set("db",DB); render(); } return true; }
  return false; }
+
+function gdLoadPicker(){return new Promise((res,rej)=>{ const go=()=>gapi.load("picker",{callback:res,onerror:()=>rej(new Error("Picker non disponibile"))}); if(window.gapi) return go(); const sc=document.createElement("script"); sc.src="https://apis.google.com/js/api.js"; sc.onload=go; sc.onerror=()=>rej(new Error("Google non raggiungibile")); document.head.appendChild(sc);});}
+async function gdPick(){ if(!gdKeyApi()||!gdAppId()) return alert("Mancano la chiave API e il numero di progetto Google (scheda 15).");
+ if(!GD_TOK||Date.now()>GD_EXP) await gdLogin(true); await gdLoadPicker();
+ const view=new google.picker.DocsView(google.picker.ViewId.DOCS).setIncludeFolders(true).setSelectFolderEnabled(false).setQuery(".iefp");
+ const pk=new google.picker.PickerBuilder().addView(view).addView(new google.picker.DocsView(google.picker.ViewId.DOCS).setIncludeFolders(true).setEnableDrives(true).setQuery(".iefp")).enableFeature(google.picker.Feature.MULTISELECT_ENABLED).enableFeature(google.picker.Feature.SUPPORT_DRIVES)
+  .setOAuthToken(GD_TOK).setDeveloperKey(gdKeyApi()).setAppId(gdAppId()).setLocale("it").setTitle("Scegli i file «Sessione – …» e «Allegati – …» della classe")
+  .setCallback(async d=>{ if(d.action===google.picker.Action.PICKED){ gdSt("File scelti: "+d.docs.length+" – sincronizzazione…"); await gdSync(); render(); } }).build(); pk.setVisible(true);}
 </script><script>if("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});</script></body></html>
